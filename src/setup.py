@@ -1,7 +1,9 @@
 from typing import Literal
 
-from .config import (CORNER, WALL_H, WALL_V, WIDTH, HEIGHT, ENEMY_ROWS,
-                     ENEMY_COLS, ENEMY, ENEMY_STEP_EVERY)
+from .config import (CORNER, WALL_H, WALL_V, WIDTH, HEIGHT,
+                     ENEMY_ROWS, ENEMY_COLS, ENEMY, ENEMY_STEP_EVERY, ENEMY_VALUE,
+                     PLAYER, PLAYER_SPEED,
+                     SHOT, SHOT_MAX, SHOT_SPEED, SHOT_DELAY)
 
 
 class Arena:
@@ -40,6 +42,7 @@ class Sprite:
         self.sprite = sprite
         self.x = x
         self.y = y
+        self.alive = True
 
     def move(self, axis: Literal["x", "y"], delta: int):
         value = getattr(self, axis)
@@ -49,6 +52,52 @@ class Sprite:
         h, w = stdscr.getmaxyx()
         if 0 <= self.y < h and 0 <= self.x < w:
             stdscr.addstr(self.y, self.x, self.sprite)
+
+
+class Player(Sprite):
+    def __init__(self, x, y, arena: Arena):
+        super().__init__(x, y, PLAYER)
+        self.speed = PLAYER_SPEED
+        self.max_x = arena.max_x
+
+    def move(self, direction):
+        if direction == "left":
+            if self.x > 1:
+                self.x -= self.speed
+        elif direction == "right":
+            if self.x < self.max_x:
+                self.x += self.speed
+
+
+class Shot(Sprite):
+    def __init__(self, player: Player):
+        super().__init__(player.x, player.y, SHOT)
+
+    def move(self):
+        self.y -= SHOT_SPEED
+
+
+class Shots:
+    def __init__(self):
+        self.shots = []
+        self.shot_max = SHOT_MAX
+        self.delay = SHOT_DELAY
+
+    def fire(self, player: Player):
+        if len(self.shots) < self.shot_max:
+            self.shots.append(Shot(player))
+
+    def clear(self):
+        self.shots = [s for s in self.shots if s.alive is True]
+
+    def move(self):
+        for s in self.shots:
+            s.move()
+        self.shots = [s for s in self.shots if s.y >= 0]
+
+    def draw(self, stdscreen):
+        for s in self.shots:
+            s.draw(stdscreen)
 
 
 class EnemyGrid:
@@ -90,6 +139,22 @@ class EnemyGrid:
 
         if next_left < arena.min_x or next_right > arena.max_x:
             self.delta *= -1
+
+    def check_contact(self, shots: Shots, score: int):
+        with open("log.txt", "w+") as f:
+            for r in self.grid:
+                for e in [e for e in r if e.alive is True]:
+                    for s in shots.shots:
+                        if (e.x, e.y) == (s.x, s.y):
+                            f.write(
+                                " ".join([str(z) for z in [e.x, e.y, e.sprite, " | ", s.x, s.y, "\n"]]))
+                            e.sprite = " "
+                            e.alive = False
+                            score += ENEMY_VALUE
+                            s.alive = False
+
+        shots.clear()
+        return shots, score
 
     def move(self, axis: Literal["x", "y"] = 'x'):
         for r in self.grid:

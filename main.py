@@ -1,7 +1,7 @@
 import curses
 import time
-from src.setup import Arena, EnemyGrid, Sprite
-from src.config import HEIGHT, WIDTH, FRAME_DELAY, PLAYER
+from src.setup import Arena, EnemyGrid, Sprite, Player, Shots
+from src.config import HEIGHT, WIDTH, FRAME_DELAY
 
 
 def main(stdscr):
@@ -23,7 +23,11 @@ def main(stdscr):
 
     arena = Arena()
     enemy_grid = EnemyGrid()
-    player = Sprite(WIDTH // 2, HEIGHT - 2, PLAYER)
+    player = Player(WIDTH // 2, HEIGHT - 2, arena)
+
+    score = 0
+
+    shots = Shots()
 
     while True:
         key = stdscr.getch()
@@ -31,23 +35,29 @@ def main(stdscr):
             break
 
         if key in (curses.KEY_LEFT, ord('a'), ord('A')):
-            if player.x > 1:
-                player.move('x', -1)
+            player.move("left")
         elif key in (curses.KEY_RIGHT, ord('d'), ord('D')):
-            if player.x < arena.max_x:
-                player.move('x', 1)
+            player.move("right")
+
+        elif key is ord(" "):
+            shots.fire(player)
 
         if frame % enemy_grid.delay == 0:
             enemy_grid.check_dir(arena)
             enemy_grid.move()
 
+        if frame % shots.delay == 0:
+            shots.move()
+
+        shots, score = enemy_grid.check_contact(shots, score)
+
         stdscr.erase()
         arena.draw_border(stdscr)
         enemy_grid.draw_grid(stdscr)
         player.draw(stdscr)
-
-        # Small HUD
-        stdscr.addstr(arena.height, 0, "←/→ or a/d to move | q to quit")
+        shots.draw(stdscr)
+        stdscr.addstr(arena.height, 0,
+                      f"←/→ or a/d to move | q to quit | SCORE: {score}")
 
         # ---- Timing ----
         frame += 1
